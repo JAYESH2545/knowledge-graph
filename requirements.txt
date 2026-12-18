@@ -1,0 +1,15 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+psycopg[binary]
+pgvector
+pydantic
+pydantic-settings
+python-dotenv
+openai
+pypdf
+python-docx
+pytest
+pytest-asyncio
+httpx
+ruff
