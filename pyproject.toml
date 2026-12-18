@@ -10,6 +10,7 @@ requires-python = ">=3.11"
 dependencies = [
     "fastapi",
     "uvicorn[standard]",
+    "python-multipart",
     "sqlalchemy",
     "psycopg[binary]",
     "pgvector",
