@@ -22,6 +22,8 @@ class MessageService(BaseService):
         user_id: UUID,
         conversation_id: UUID,
         payload: MessageCreate,
+        *,
+        request_id: UUID | None = None,
     ) -> Message:
         conversation = self._require_owned_conversation(user_id, conversation_id)
         with self._transaction():
@@ -29,6 +31,7 @@ class MessageService(BaseService):
                 conversation_id=conversation.id,
                 role=payload.role,
                 content=payload.content,
+                request_id=request_id,
             )
             self.conversations.touch(conversation)
         return message

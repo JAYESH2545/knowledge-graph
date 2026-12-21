@@ -28,6 +28,7 @@ class DocumentRepository(BaseRepository[Document]):
         title: str | None = None,
         source_metadata: dict[str, Any] | None = None,
         document_id: UUID | None = None,
+        raw_content: bytes | None = None,
     ) -> Document:
         document = Document(
             id=document_id,
@@ -39,6 +40,7 @@ class DocumentRepository(BaseRepository[Document]):
             content_hash=content_hash,
             title=title,
             source_metadata=source_metadata,
+            raw_content=raw_content,
         )
         return self._save(document)
 
@@ -46,10 +48,31 @@ class DocumentRepository(BaseRepository[Document]):
         self,
         document_id: UUID,
         user_id: UUID,
+        *,
+        for_update: bool = False,
     ) -> Document | None:
         stmt = select(Document).where(
             Document.id == document_id,
             Document.user_id == user_id,
+        )
+        if for_update:
+            stmt = stmt.with_for_update()
+        return self.db.scalar(stmt)
+
+    def get_by_hash_for_user(
+        self,
+        content_hash: str,
+        user_id: UUID,
+    ) -> Document | None:
+        stmt = (
+            select(Document)
+            .where(
+                Document.content_hash == content_hash,
+                Document.user_id == user_id,
+                Document.duplicate_of_id.is_(None),
+            )
+            .order_by(Document.created_at.asc(), Document.id.asc())
+            .limit(1)
         )
         return self.db.scalar(stmt)
 
@@ -60,7 +83,10 @@ class DocumentRepository(BaseRepository[Document]):
         user_id: UUID,
         source_type: str | None = None,
     ) -> Select[Any]:
-        stmt = stmt.where(Document.user_id == user_id)
+        stmt = stmt.where(
+            Document.user_id == user_id,
+            Document.duplicate_of_id.is_(None),
+        )
         if source_type is not None:
             stmt = stmt.where(Document.source_type == source_type)
         return stmt

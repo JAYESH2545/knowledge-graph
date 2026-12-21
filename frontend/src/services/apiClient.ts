@@ -4,6 +4,39 @@ const rawBaseUrl =
 
 export const API_BASE_URL = rawBaseUrl.replace(/\/+$/, "");
 
+function requireLoopbackAPI(): void {
+  let url: URL;
+  try {
+    url = new URL(API_BASE_URL);
+  } catch {
+    throw new ApiError(
+      0,
+      "Local-only mode requires VITE_API_BASE_URL to be a valid loopback URL.",
+    );
+  }
+  const hostname = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (
+    !["http:", "https:"].includes(url.protocol) ||
+    url.username ||
+    url.password
+  ) {
+    throw new ApiError(
+      0,
+      "Local-only mode requires an HTTP loopback API URL without credentials.",
+    );
+  }
+  const loopback =
+    hostname === "localhost" ||
+    hostname === "::1" ||
+    /^127(?:\.\d{1,3}){3}$/.test(hostname);
+  if (!loopback) {
+    throw new ApiError(
+      0,
+      "Local-only mode blocks API requests unless VITE_API_BASE_URL uses a loopback address.",
+    );
+  }
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly detail: string;
@@ -45,7 +78,7 @@ function extractErrorDetail(payload: unknown, fallback: string): string {
 
 export function getFriendlyErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 0) {
+    if (error.status === 0 && error.detail.startsWith("Unable to connect")) {
       return `Unable to reach the backend at ${API_BASE_URL}. Make sure FastAPI is running.`;
     }
     return error.detail;
@@ -60,6 +93,7 @@ export async function apiRequest<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
+  requireLoopbackAPI();
   const url = `${API_BASE_URL}${path}`;
   const headers = new Headers(options.headers);
   if (
@@ -104,6 +138,12 @@ export function uploadWithProgress<T>(
   onProgress?: (percent: number) => void,
 ): Promise<T> {
   return new Promise((resolve, reject) => {
+    try {
+      requireLoopbackAPI();
+    } catch (error) {
+      reject(error);
+      return;
+    }
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `${API_BASE_URL}${path}`);
 

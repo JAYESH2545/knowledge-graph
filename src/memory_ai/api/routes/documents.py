@@ -8,7 +8,17 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
 from sqlalchemy.orm import Session
 
 from memory_ai.core.config import settings
@@ -35,17 +45,28 @@ def get_document_service(db: Annotated[Session, Depends(get_db)]) -> DocumentSer
     response_model=DocumentIngestResponse,
     status_code=status.HTTP_201_CREATED,
 )
-async def upload_document(
+def upload_document(
     service: Annotated[DocumentService, Depends(get_document_service)],
+    response: Response,
     user_id: Annotated[UUID, Form()],
     file: Annotated[UploadFile, File()],
-    title: Annotated[str | None, Form()] = None,
+    title: Annotated[str | None, Form(max_length=255)] = None,
     chunk_size: Annotated[int | None, Form(gt=0)] = None,
     chunk_overlap: Annotated[int | None, Form(ge=0)] = None,
 ) -> DocumentIngestResponse:
-    data = await file.read(settings.MAX_UPLOAD_SIZE_BYTES + 1)
+    if file.filename is not None and len(file.filename) > 500:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Filename must be 500 characters or fewer.",
+        )
+    if file.content_type is not None and len(file.content_type) > 150:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Media type must be 150 characters or fewer.",
+        )
+    data = file.file.read(settings.MAX_UPLOAD_SIZE_BYTES + 1)
     clean_title = title.strip() if title and title.strip() else None
-    document, passages = service.ingest_upload(
+    document, passages, duplicate = service.ingest_upload(
         user_id=user_id,
         data=data,
         filename=file.filename,
@@ -54,10 +75,13 @@ async def upload_document(
         chunk_size=chunk_size,
         chunk_overlap=chunk_overlap,
     )
+    if duplicate:
+        response.status_code = status.HTTP_200_OK
     return DocumentIngestResponse(
         document=DocumentRead.model_validate(document),
         passage_count=len(passages),
         passages=[PassageRead.model_validate(p) for p in passages],
+        duplicate=duplicate,
     )
 
 
@@ -69,12 +93,16 @@ async def upload_document(
 def ingest_text_document(
     payload: TextDocumentIngestRequest,
     service: Annotated[DocumentService, Depends(get_document_service)],
+    response: Response,
 ) -> DocumentIngestResponse:
-    document, passages = service.ingest_text(payload)
+    document, passages, duplicate = service.ingest_text(payload)
+    if duplicate:
+        response.status_code = status.HTTP_200_OK
     return DocumentIngestResponse(
         document=DocumentRead.model_validate(document),
         passage_count=len(passages),
         passages=[PassageRead.model_validate(p) for p in passages],
+        duplicate=duplicate,
     )
 
 
@@ -107,6 +135,26 @@ def get_document(
     service: Annotated[DocumentService, Depends(get_document_service)],
 ) -> DocumentRead:
     document = service.get_document(user_id, document_id)
+    return DocumentRead.model_validate(document)
+
+
+@router.get("/{document_id}/status", response_model=DocumentRead)
+def get_document_status(
+    document_id: UUID,
+    user_id: Annotated[UUID, Query()],
+    service: Annotated[DocumentService, Depends(get_document_service)],
+) -> DocumentRead:
+    document = service.get_document(user_id, document_id)
+    return DocumentRead.model_validate(document)
+
+
+@router.post("/{document_id}/process", response_model=DocumentRead)
+def retry_document_processing(
+    document_id: UUID,
+    user_id: Annotated[UUID, Query()],
+    service: Annotated[DocumentService, Depends(get_document_service)],
+) -> DocumentRead:
+    document = service.retry_processing(user_id, document_id)
     return DocumentRead.model_validate(document)
 
 

@@ -141,7 +141,7 @@ export function MessageComposer({
       </div>
 
       <p className="mt-2 text-center text-[11px] text-zinc-500">
-        Enter to send · Shift+Enter for newline · Attach TXT, PDF, or DOCX to ingest
+        Enter to send · Shift+Enter for newline · Attach TXT, PDF, or DOCX (max 10 MiB) to ingest
       </p>
     </div>
   );

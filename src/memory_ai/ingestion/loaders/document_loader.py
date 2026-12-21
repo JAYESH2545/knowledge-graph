@@ -7,6 +7,7 @@ from typing import Any
 from memory_ai.ingestion.exceptions import (
     DocumentTooLargeError,
     EmptyDocumentError,
+    MalformedDocumentError,
     UnsupportedDocumentTypeError,
 )
 from memory_ai.ingestion.types import LoadedDocument
@@ -28,7 +29,9 @@ DEFAULT_MIME_TYPES: dict[str, str] = {
 def sanitize_filename(filename: str | None) -> str | None:
     if filename is None:
         return None
-    name = Path(filename.strip()).name
+    name = Path(filename.strip().replace("\\", "/")).name
+    if any(ord(character) < 32 or ord(character) == 127 for character in name):
+        raise MalformedDocumentError("Filename must not contain control characters.")
     return name or None
 
 

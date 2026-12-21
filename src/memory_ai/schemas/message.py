@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -28,6 +28,7 @@ class MessageRead(BaseModel):
     conversation_id: UUID
     role: MessageRole
     content: str
+    sources: list[dict[str, Any]] | None = None
     created_at: datetime
 
 
@@ -36,3 +37,20 @@ class MessageListResponse(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class ChatRequest(BaseModel):
+    content: str = Field(min_length=1)
+    request_id: UUID | None = None
+
+    @field_validator("content")
+    @classmethod
+    def validate_content(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Message content must not be empty.")
+        return value
+
+
+class ChatResponse(BaseModel):
+    user_message: MessageRead
+    assistant_message: MessageRead

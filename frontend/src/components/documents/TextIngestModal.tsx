@@ -4,6 +4,7 @@ import { Loader2, X } from "lucide-react";
 import { getFriendlyErrorMessage } from "../../services/apiClient";
 import * as documentService from "../../services/documentService";
 import type { DocumentIngestResponse } from "../../types/api";
+import { getChunkConfigError } from "../../utils/documentValidation";
 import { ErrorBanner } from "../common/ErrorBanner";
 
 interface TextIngestModalProps {
@@ -36,6 +37,12 @@ export function TextIngestModal({
 
     const parsedSize = Number(chunkSize);
     const parsedOverlap = Number(chunkOverlap);
+    const chunkError = getChunkConfigError(chunkSize, chunkOverlap);
+    if (chunkError) {
+      setError(chunkError);
+      setSubmitting(false);
+      return;
+    }
 
     try {
       const result = await documentService.ingestTextDocument({
@@ -43,12 +50,8 @@ export function TextIngestModal({
         text,
         title: title.trim() || null,
         filename: filename.trim() || null,
-        chunk_size:
-          Number.isFinite(parsedSize) && parsedSize > 0 ? parsedSize : null,
-        chunk_overlap:
-          Number.isFinite(parsedOverlap) && parsedOverlap >= 0
-            ? parsedOverlap
-            : null,
+        chunk_size: parsedSize,
+        chunk_overlap: parsedOverlap,
       });
       setTitle("");
       setFilename("");
