@@ -4,11 +4,13 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
+    JSON,
     CheckConstraint,
     DateTime,
     ForeignKey,
     String,
     Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -20,6 +22,12 @@ class Message(Base):
     __tablename__ = "messages"
 
     __table_args__ = (
+        UniqueConstraint(
+            "conversation_id",
+            "request_id",
+            "role",
+            name="uq_messages_conversation_request_role",
+        ),
         CheckConstraint(
             "role IN ('system', 'user', 'assistant', 'tool')",
             name="check_message_role",
@@ -44,6 +52,15 @@ class Message(Base):
     content: Mapped[str] = mapped_column(
         Text,
         nullable=False,
+    )
+
+    request_id: Mapped[uuid.UUID | None] = mapped_column(
+        nullable=True,
+    )
+
+    sources: Mapped[list[dict[str, object]] | None] = mapped_column(
+        JSON,
+        nullable=True,
     )
 
     created_at: Mapped[datetime] = mapped_column(

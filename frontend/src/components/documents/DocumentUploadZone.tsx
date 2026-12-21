@@ -4,6 +4,7 @@ import { Loader2, SlidersHorizontal, UploadCloud } from "lucide-react";
 import { getFriendlyErrorMessage } from "../../services/apiClient";
 import * as documentService from "../../services/documentService";
 import type { DocumentIngestResponse } from "../../types/api";
+import { getChunkConfigError, getDocumentFileError } from "../../utils/documentValidation";
 import { ErrorBanner } from "../common/ErrorBanner";
 
 interface DocumentUploadZoneProps {
@@ -20,6 +21,8 @@ export function DocumentUploadZone({
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState<number>(0);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [noticeIsError, setNoticeIsError] = useState(false);
   const [showOptions, setShowOptions] = useState(false);
   const [title, setTitle] = useState("");
   const [chunkSize, setChunkSize] = useState("1000");
@@ -27,9 +30,16 @@ export function DocumentUploadZone({
 
   const processFile = async (file: File) => {
     setError(null);
+    setNotice(null);
+    const fileError = getDocumentFileError(file);
+    const chunkError = getChunkConfigError(chunkSize, chunkOverlap);
+    if (fileError || chunkError) {
+      setError(fileError ?? chunkError);
+      return;
+    }
+
     setUploading(true);
     setProgress(0);
-
     const parsedSize = Number(chunkSize);
     const parsedOverlap = Number(chunkOverlap);
 
@@ -38,13 +48,32 @@ export function DocumentUploadZone({
         userId,
         file,
         title: title.trim() || undefined,
-        chunkSize: Number.isFinite(parsedSize) && parsedSize > 0 ? parsedSize : undefined,
-        chunkOverlap:
-          Number.isFinite(parsedOverlap) && parsedOverlap >= 0
-            ? parsedOverlap
-            : undefined,
+        chunkSize: parsedSize,
+        chunkOverlap: parsedOverlap,
         onProgress: setProgress,
       });
+      const { document } = result;
+      const searchable =
+        document.processing_status === "completed" &&
+        typeof document.chunk_count === "number" &&
+        document.chunk_count > 0 &&
+        document.embedding_count === document.chunk_count;
+      const status = document.processing_status ?? "unavailable";
+      const metrics =
+        typeof document.chunk_count === "number" &&
+        typeof document.embedding_count === "number"
+          ? `${document.chunk_count} chunks, ${document.embedding_count} embeddings`
+          : "processing metrics unavailable";
+      setNoticeIsError(!searchable);
+      setNotice(
+        result.duplicate
+          ? searchable
+            ? "This document already exists. Existing indexed content has been reused."
+            : `This document already exists (status: ${status}); no duplicate processing was started. ${document.processing_error || "Use Retry processing in the library if it has failed."}`
+          : searchable
+            ? `Upload successful. Ready for search: ${metrics}.`
+            : `Upload saved, but it is not searchable (status: ${status}). ${document.processing_error || metrics}`,
+      );
       setTitle("");
       onUploaded(result);
     } catch (err) {
@@ -105,10 +134,14 @@ export function DocumentUploadZone({
         </div>
 
         <h2 className="mt-3 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-          {uploading ? `Uploading & extracting passages (${progress}%)` : "Drop TXT, PDF, or DOCX here"}
+          {uploading
+            ? progress < 100
+              ? `Uploading document (${progress}%)`
+              : "Extracting, embedding, and indexing..."
+            : "Drop TXT, PDF, or DOCX here"}
         </h2>
         <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-          Files are validated, normalized, and split into traceable passages in PostgreSQL.
+          Supported: TXT, PDF, DOCX (maximum 10 MiB). Files are extracted, chunked, and embedded locally before becoming searchable.
         </p>
 
         {uploading && (
@@ -195,6 +228,18 @@ export function DocumentUploadZone({
       </div>
 
       {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
+      {notice && (
+        <p
+          role="status"
+          className={`rounded-xl px-3 py-2 text-xs ${
+            noticeIsError
+              ? "bg-amber-50 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200"
+              : "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"
+          }`}
+        >
+          {notice}
+        </p>
+      )}
     </div>
   );
 }

@@ -6,7 +6,9 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from memory_ai.api.routes.messages import get_assistant_service
 from memory_ai.db.repositories import ConversationRepository, MessageRepository
+from memory_ai.main import app
 from memory_ai.schemas.conversation import ConversationCreate
 from memory_ai.schemas.message import MessageCreate
 from memory_ai.schemas.user import UserCreate
@@ -263,3 +265,32 @@ def test_service_rolls_back_partial_transaction_on_failure(
         )
 
     assert MessageRepository(db_session).count_by_conversation(conversation.id) == 0
+
+
+def test_unexpected_api_errors_do_not_expose_debug_tracebacks(
+    db_session: Session,
+) -> None:
+    user = UserService(db_session).create_user(UserCreate())
+    conversation = ConversationService(db_session).create_conversation(
+        user.id,
+        ConversationCreate(),
+    )
+
+    class BrokenAssistant:
+        def respond(self, *_args: object, **_kwargs: object) -> None:
+            raise RuntimeError("private database connection detail")
+
+    app.dependency_overrides[get_assistant_service] = lambda: BrokenAssistant()
+    try:
+        with TestClient(app, raise_server_exceptions=False) as safe_client:
+            response = safe_client.post(
+                f"/users/{user.id}/conversations/{conversation.id}/messages/responses",
+                json={"content": "Trigger safe error handling."},
+            )
+    finally:
+        app.dependency_overrides.pop(get_assistant_service, None)
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": "An unexpected server error occurred."}
+    assert "private database connection detail" not in response.text
+    assert "Traceback" not in response.text

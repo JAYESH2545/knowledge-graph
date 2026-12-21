@@ -23,6 +23,8 @@ def test_openapi_includes_document_endpoints(client: TestClient) -> None:
         "/documents/text",
         "/documents",
         "/documents/{document_id}",
+        "/documents/{document_id}/status",
+        "/documents/{document_id}/process",
         "/documents/{document_id}/passages",
     }
     assert expected.issubset(paths.keys())
@@ -146,6 +148,7 @@ def test_ingest_plain_text_and_cross_user_isolation(client: TestClient) -> None:
 
     # User B cannot access User A's document or passages.
     assert client.get(f"/documents/{doc_id}?user_id={user_b}").status_code == 404
+    assert client.get(f"/documents/{doc_id}/status?user_id={user_b}").status_code == 404
     assert client.get(f"/documents/{doc_id}/passages?user_id={user_b}").status_code == 404
 
     # Missing / invalid document IDs.
@@ -171,14 +174,18 @@ def test_upload_validation_errors(
         data={"user_id": user_id},
         files={"file": ("empty.txt", b"", "text/plain")},
     )
-    assert empty_file.status_code == 400
+    assert empty_file.status_code == 201
+    assert empty_file.json()["document"]["processing_status"] == "failed"
+    assert "no readable text" in empty_file.json()["document"]["processing_error"].lower()
 
     malformed_pdf = client.post(
         "/documents/upload",
         data={"user_id": user_id},
         files={"file": ("corrupt.pdf", b"not-a-pdf", "application/pdf")},
     )
-    assert malformed_pdf.status_code == 400
+    assert malformed_pdf.status_code == 201
+    assert malformed_pdf.json()["document"]["processing_status"] == "failed"
+    assert "malformed" in malformed_pdf.json()["document"]["processing_error"].lower()
 
     bad_chunk = client.post(
         "/documents/text",
@@ -199,26 +206,37 @@ def test_upload_validation_errors(
     )
     assert too_large.status_code == 413
 
+    long_filename = client.post(
+        "/documents/upload",
+        data={"user_id": user_id},
+        files={"file": (f"{'x' * 501}.txt", b"valid text", "text/plain")},
+    )
+    assert long_filename.status_code == 422
 
-def test_document_ingestion_rolls_back_on_passage_failure(
+
+def test_document_ingestion_records_failed_processing_state(
     db_session: Session,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     user = UserService(db_session).create_user(UserCreate())
     doc_service = DocumentService(db_session)
 
-    def fail_create_many(_self: object, _passages: object) -> None:
+    def fail_synchronize(_self: object, _document_id: object, _passages: object) -> None:
         raise RuntimeError("Simulated passage insert failure")
 
-    monkeypatch.setattr(PassageRepository, "create_many", fail_create_many)
+    monkeypatch.setattr(PassageRepository, "synchronize_for_document", fail_synchronize)
 
-    with pytest.raises(RuntimeError, match="Simulated passage insert failure"):
-        doc_service.ingest_text(
-            TextDocumentIngestRequest(
-                user_id=user.id,
-                text="This document write should roll back completely.",
-                title="Rollback Check",
-            )
+    document, passages, duplicate = doc_service.ingest_text(
+        TextDocumentIngestRequest(
+            user_id=user.id,
+            text="This document write should record its failure.",
+            title="Processing Failure Check",
         )
+    )
 
-    assert DocumentRepository(db_session).count_by_user(user.id) == 0
+    assert document.processing_status == "failed"
+    assert duplicate is False
+    assert "failed unexpectedly" in document.processing_error.lower()
+    assert "simulated passage insert failure" not in document.processing_error.lower()
+    assert passages == []
+    assert DocumentRepository(db_session).count_by_user(user.id) == 1

@@ -22,15 +22,34 @@ class MessageRepository(BaseRepository[Message]):
         conversation_id: UUID,
         role: str,
         content: str,
+        sources: list[dict[str, object]] | None = None,
+        request_id: UUID | None = None,
         created_at: datetime | None = None,
     ) -> Message:
         message = Message(
             conversation_id=conversation_id,
             role=role,
             content=content,
+            sources=sources,
+            request_id=request_id,
             created_at=created_at if created_at is not None else datetime.now(UTC),
         )
         return self._save(message)
+
+    def get_by_request_id(
+        self,
+        conversation_id: UUID,
+        request_id: UUID,
+        *,
+        role: str | None = None,
+    ) -> Message | None:
+        stmt = select(Message).where(
+            Message.conversation_id == conversation_id,
+            Message.request_id == request_id,
+        )
+        if role is not None:
+            stmt = stmt.where(Message.role == role)
+        return self.db.scalar(stmt)
 
     def list_by_conversation(
         self,
