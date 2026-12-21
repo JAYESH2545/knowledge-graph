@@ -20,6 +20,7 @@ from memory_ai.ingestion import (
     normalize_text,
     parse_document,
 )
+from memory_ai.ingestion.loaders.document_loader import sanitize_filename
 
 
 def make_pdf_bytes(pages: list[str]) -> bytes:
@@ -116,6 +117,12 @@ def test_txt_loading_parsing_and_normalization() -> None:
     normalized = normalize_document(parsed)
     assert len(normalized.segments) == 1
     assert normalized.segments[0].text == "Line one two\n\nLine three"
+
+
+def test_filename_sanitization_handles_windows_paths_and_rejects_controls() -> None:
+    assert sanitize_filename(r"..\private\notes.txt") == "notes.txt"
+    with pytest.raises(MalformedDocumentError, match="control characters"):
+        sanitize_filename("bad\x00name.txt")
 
 
 def test_pdf_extraction_preserves_page_provenance_and_never_crosses_pages() -> None:

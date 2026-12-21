@@ -12,7 +12,14 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from memory_ai.db.session import get_db
-from memory_ai.schemas.message import MessageCreate, MessageListResponse, MessageRead
+from memory_ai.schemas.message import (
+    ChatRequest,
+    ChatResponse,
+    MessageCreate,
+    MessageListResponse,
+    MessageRead,
+)
+from memory_ai.services.assistant_service import AssistantService
 from memory_ai.services.message_service import MessageService
 
 router = APIRouter(
@@ -25,6 +32,12 @@ def get_message_service(db: Annotated[Session, Depends(get_db)]) -> MessageServi
     return MessageService(db)
 
 
+def get_assistant_service(
+    db: Annotated[Session, Depends(get_db)],
+) -> AssistantService:
+    return AssistantService(db)
+
+
 @router.post("", response_model=MessageRead, status_code=status.HTTP_201_CREATED)
 def create_message(
     user_id: UUID,
@@ -34,6 +47,25 @@ def create_message(
 ) -> MessageRead:
     message = service.create_message(user_id, conversation_id, payload)
     return MessageRead.model_validate(message)
+
+
+@router.post("/responses", response_model=ChatResponse)
+def create_assistant_response(
+    user_id: UUID,
+    conversation_id: UUID,
+    payload: ChatRequest,
+    service: Annotated[AssistantService, Depends(get_assistant_service)],
+) -> ChatResponse:
+    user_message, assistant_message = service.respond(
+        user_id,
+        conversation_id,
+        payload.content,
+        request_id=payload.request_id,
+    )
+    return ChatResponse(
+        user_message=MessageRead.model_validate(user_message),
+        assistant_message=MessageRead.model_validate(assistant_message),
+    )
 
 
 @router.get("", response_model=MessageListResponse)

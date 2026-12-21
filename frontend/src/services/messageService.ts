@@ -1,5 +1,5 @@
 import type {
-  AssistantStreamCapability,
+  ChatResponse,
   MessageCreate,
   MessageListResponse,
   MessageRead,
@@ -36,19 +36,16 @@ export function listMessages(
   );
 }
 
-/**
- * Extension point for the upcoming LLM response / streaming endpoint.
- * Intentionally returns an explicit unsupported capability until the backend
- * exposes response generation, avoiding synthetic assistant messages.
- */
-export async function requestAssistantResponseStream(
-  _userId: string,
-  _conversationId: string,
-  _onToken?: (token: string) => void,
-): Promise<AssistantStreamCapability> {
-  return {
-    supported: false,
-    message:
-      "Message persisted in PostgreSQL. Assistant response generation is not connected yet because the backend LLM endpoint has not been implemented.",
-  };
+export function sendChatMessage(
+  userId: string,
+  conversationId: string,
+  payload: { content: string; request_id: string },
+): Promise<ChatResponse> {
+  return apiRequest<ChatResponse>(
+    `/users/${encodeURIComponent(userId)}/conversations/${encodeURIComponent(conversationId)}/messages/responses`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+  );
 }

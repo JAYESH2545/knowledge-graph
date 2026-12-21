@@ -4,7 +4,9 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
+
+from memory_ai.core.config import settings
 
 
 def _strip_optional(value: str | None) -> str | None:
@@ -39,6 +41,7 @@ class PassageRead(BaseModel):
     filename: str | None = None
     text: str
     char_count: int
+    chunk_hash: str
     passage_metadata: dict[str, Any] | None = None
     created_at: datetime
 
@@ -53,16 +56,39 @@ class DocumentRead(BaseModel):
     mime_type: str | None = None
     file_size_bytes: int
     content_hash: str
+    embedding_model: str | None = None
+    embedding_dimension: int | None = None
+    duplicate_of_id: UUID | None = None
     title: str | None = None
     source_metadata: dict[str, Any] | None = None
+    processing_status: str
+    extracted_characters: int
+    chunk_count: int
+    embedding_count: int
+    processing_error: str | None = None
+    processing_started_at: datetime | None = None
+    processing_completed_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
+
+    @computed_field
+    @property
+    def searchable(self) -> bool:
+        return (
+            self.duplicate_of_id is None
+            and self.processing_status == "completed"
+            and self.chunk_count > 0
+            and self.embedding_count == self.chunk_count
+            and self.embedding_model == settings.OLLAMA_EMBEDDING_MODEL
+            and self.embedding_dimension == settings.OLLAMA_EMBEDDING_DIMENSION
+        )
 
 
 class DocumentIngestResponse(BaseModel):
     document: DocumentRead
     passage_count: int
     passages: list[PassageRead]
+    duplicate: bool = False
 
 
 class DocumentListResponse(BaseModel):

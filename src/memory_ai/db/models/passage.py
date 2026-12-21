@@ -10,10 +10,12 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
+    Index,
     String,
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -38,6 +40,14 @@ class Passage(Base):
             "document_id",
             "chunk_index",
             name="uq_passages_document_chunk_index",
+        ),
+        Index(
+            "uq_passages_document_chunk_hash_canonical",
+            "document_id",
+            "chunk_hash",
+            unique=True,
+            postgresql_where=text("duplicate_of_id IS NULL"),
+            sqlite_where=text("duplicate_of_id IS NULL"),
         ),
         CheckConstraint("chunk_index >= 0", name="check_passage_chunk_index"),
         CheckConstraint(
@@ -80,6 +90,33 @@ class Passage(Base):
     char_count: Mapped[int] = mapped_column(
         Integer,
         nullable=False,
+    )
+
+    chunk_hash: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+    )
+
+    duplicate_of_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("passages.id", ondelete="RESTRICT"),
+        nullable=True,
+        index=True,
+    )
+
+    embedding: Mapped[list[float] | None] = mapped_column(
+        JSON,
+        nullable=True,
+    )
+
+    embedding_model: Mapped[str | None] = mapped_column(
+        String(100),
+        nullable=True,
+        index=True,
+    )
+
+    embedding_dimension: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable=True,
     )
 
     passage_metadata: Mapped[dict[str, Any] | None] = mapped_column(

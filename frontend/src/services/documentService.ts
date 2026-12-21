@@ -67,6 +67,27 @@ export function getDocument(
   );
 }
 
+export function getDocumentStatus(
+  userId: string,
+  documentId: string,
+): Promise<DocumentRead> {
+  const search = new URLSearchParams({ user_id: userId });
+  return apiRequest<DocumentRead>(
+    `/documents/${encodeURIComponent(documentId)}/status?${search.toString()}`,
+  );
+}
+
+export function retryDocumentProcessing(
+  userId: string,
+  documentId: string,
+): Promise<DocumentRead> {
+  const search = new URLSearchParams({ user_id: userId });
+  return apiRequest<DocumentRead>(
+    `/documents/${encodeURIComponent(documentId)}/process?${search.toString()}`,
+    { method: "POST" },
+  );
+}
+
 export function listDocumentPassages(
   userId: string,
   documentId: string,

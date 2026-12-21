@@ -1,3 +1,4 @@
+alembic
 fastapi
 uvicorn[standard]
 python-multipart
@@ -7,10 +8,9 @@ pgvector
 pydantic
 pydantic-settings
 python-dotenv
-openai
+httpx
 pypdf
 python-docx
 pytest
 pytest-asyncio
-httpx
 ruff
