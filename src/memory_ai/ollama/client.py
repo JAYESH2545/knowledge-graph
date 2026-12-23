@@ -120,17 +120,21 @@ class OllamaClient:
         self,
         model: str,
         messages: Sequence[dict[str, str]],
+        *,
+        response_format: str | dict[str, Any] | None = None,
+        temperature: float | None = None,
     ) -> str:
         self._require_installed_local_model(model)
-        payload = self._request(
-            "POST",
-            "/api/chat",
-            payload={
-                "model": model,
-                "messages": list(messages),
-                "stream": False,
-            },
-        )
+        request_payload: dict[str, Any] = {
+            "model": model,
+            "messages": list(messages),
+            "stream": False,
+        }
+        if response_format is not None:
+            request_payload["format"] = response_format
+        if temperature is not None:
+            request_payload["options"] = {"temperature": temperature}
+        payload = self._request("POST", "/api/chat", payload=request_payload)
         message = payload.get("message") if isinstance(payload, dict) else None
         content = message.get("content") if isinstance(message, dict) else None
         if not isinstance(content, str) or not content.strip():
