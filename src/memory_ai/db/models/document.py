@@ -22,6 +22,7 @@ from memory_ai.db.base import Base
 
 if TYPE_CHECKING:
     from memory_ai.db.models.passage import Passage
+    from memory_ai.db.models.semantic_extraction_run import SemanticExtractionRun
     from memory_ai.db.models.user import User
 
 
@@ -167,4 +168,9 @@ class Document(Base):
         back_populates="document",
         cascade="all, delete-orphan",
         order_by="Passage.chunk_index",
+    )
+
+    semantic_extraction_runs: Mapped[list[SemanticExtractionRun]] = relationship(
+        back_populates="document",
+        cascade="all, delete-orphan",
     )
